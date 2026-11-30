@@ -24,7 +24,7 @@ from functools import wraps
 import battlers
 from flask import (
     Flask, abort, flash, g, redirect, render_template, request,
-    session, url_for,
+    send_from_directory, session, url_for,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -128,6 +128,15 @@ def check_csrf():
 
 
 # -------------------------------------------------------------- routes ----
+@app.route("/sw.js")
+def service_worker():
+    # Served from the site root so the worker's scope covers the whole app.
+    return send_from_directory(
+        os.path.join(app.root_path, "static"), "sw.js",
+        mimetype="application/javascript",
+    )
+
+
 @app.route("/")
 def index():
     db = get_db()
