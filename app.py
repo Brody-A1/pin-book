@@ -15,13 +15,18 @@ random value, serve behind HTTPS, and run with gunicorn (see README.md).
 There is no payment/subscription layer in v1; the users.plan column exists
 so one can be added later (see README.md "Adding payments later").
 """
+import base64
+import io
+import json
 import os
 import random
+import re
 import secrets
 import sqlite3
 from functools import wraps
 
 import battlers
+import lens_client
 from flask import (
     Flask, abort, flash, g, redirect, render_template, request,
     send_from_directory, session, url_for,
@@ -31,6 +36,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get(
     "PINBOOK_SECRET_KEY", "dev-only-change-me-in-production")
+# Photo uploads for /identify: a 12 MB backstop (the route itself caps at
+# 10 MB with a friendly message). Phone photos are usually 2–4 MB.
+app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
+WANTED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "data", "wanted.json")
+PHOTO_MAX_BYTES = 10 * 1024 * 1024
 DB_PATH = os.environ.get("PINBOOK_DB",
                          os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                       "pinbook.db"))
@@ -172,6 +183,46 @@ def browse_year(year):
     return render_template("browse.html", year=year, sets=sets)
 
 
+@app.route("/sets")
+def sets_page():
+    """The Sets library: every set in the book, with its pins, owned
+    counts and rare pins. Public, like the year browse — owned counts
+    only show when logged in. ?q= filters by set name."""
+    db = get_db()
+    q = (request.args.get("q") or "").strip()
+    like = "%" + q + "%" if q else "%"
+    sets = db.execute("""
+        SELECT s.*,
+               COUNT(p.id) AS pins,
+               COALESCE(SUM(CASE WHEN o.user_id = ?
+                              THEN 1 ELSE 0 END), 0) AS owned,
+               COALESCE(SUM(CASE WHEN p.tier = 'chaser'
+                              THEN 1 ELSE 0 END), 0) AS chasers,
+               COALESCE(SUM(CASE WHEN p.tier = 'super_chaser'
+                              THEN 1 ELSE 0 END), 0) AS super_chasers
+        FROM sets s
+        JOIN pins p ON p.set_id = s.id
+        LEFT JOIN ownership o ON o.pin_id = p.id
+        WHERE s.set_name LIKE ?
+        GROUP BY s.id
+        ORDER BY s.year DESC, s.park, s.wave, s.set_name
+    """, (session.get("user_id", -1), like)).fetchall()
+    # Featured pins per set: rare pins first, so the library shows
+    # the chasers/super chasers a kid is hunting for.
+    featured = {}
+    for s in sets:
+        featured[s["id"]] = db.execute("""
+            SELECT id, pin_name, tier, image_url FROM pins
+            WHERE set_id = ? AND image_url IS NOT NULL
+            ORDER BY CASE tier WHEN 'super_chaser' THEN 0
+                               WHEN 'chaser' THEN 1 ELSE 2 END,
+                     pin_name LIMIT 3
+        """, (s["id"],)).fetchall()
+    total_sets = db.execute("SELECT COUNT(*) FROM sets").fetchone()[0]
+    return render_template("sets.html", sets=sets, featured=featured,
+                           q=q, total_sets=total_sets)
+
+
 @app.route("/set/<int:set_id>")
 def set_page(set_id):
     db = get_db()
@@ -240,6 +291,288 @@ def collection():
     total_owned = len(rows)
     return render_template("collection.html", progress=progress,
                            total_owned=total_owned)
+
+
+# ------------------------------------------------------- Most Wanted ----
+def load_wanted():
+    """Read data/wanted.json (researched eBay sold prices, as_of dated).
+    Returns the parsed dict, or None when the file is missing/unreadable."""
+    try:
+        with open(WANTED_PATH, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("sets"), list):
+        return None
+    return data
+
+
+def wanted_entries(db, user_id):
+    """Resolve wanted.json sets against the catalog: matching set pages
+    and key pins (with photos and owned state). Unmatched names are
+    skipped rather than invented."""
+    data = load_wanted()
+    if data is None:
+        return None
+    entries = []
+    for w in data["sets"]:
+        sets = db.execute("""
+            SELECT id, wave FROM sets
+            WHERE year = ? AND park = ? AND set_name = ?
+            ORDER BY wave
+        """, (w.get("year"), w.get("park"), w.get("set_name"))).fetchall()
+        if not sets:
+            continue
+        set_ids = [s["id"] for s in sets]
+        pins = []
+        for name in w.get("key_pins") or []:
+            row = db.execute("""
+                SELECT p.*,
+                       CASE WHEN o.user_id IS NOT NULL THEN 1 ELSE 0 END
+                           AS owned
+                FROM pins p
+                LEFT JOIN ownership o
+                       ON o.pin_id = p.id AND o.user_id = ?
+                WHERE p.set_id IN (%s) AND p.pin_name = ?
+                ORDER BY p.pin_name LIMIT 1
+            """ % ",".join("?" * len(set_ids)),
+                (user_id, *set_ids, name)).fetchone()
+            if row is not None:
+                pins.append(row)
+        entries.append({
+            "year": w.get("year"), "park": w.get("park"),
+            "set_name": w.get("set_name"),
+            "why_wanted": w.get("why_wanted"),
+            "sold_low": w.get("sold_low"), "sold_high": w.get("sold_high"),
+            "sold_median": w.get("sold_median"),
+            "sold_count": w.get("sold_count"),
+            "condition_note": w.get("condition_note"),
+            "sets": sets, "pins": pins,
+        })
+    return {"as_of": data.get("as_of"), "note": data.get("note"),
+            "entries": entries}
+
+
+@app.route("/wanted")
+def wanted_page():
+    """Most Wanted: the desirable, high-value sets to hunt for at the
+    pin-trading boards. Prices are recent eBay sold prices, not promises
+    of value. Public page, like the year browse."""
+    db = get_db()
+    wanted = wanted_entries(db, session.get("user_id", -1))
+    if wanted is None:
+        abort(404)
+    return render_template("wanted.html", wanted=wanted)
+
+
+# --------------------------------------------------------- Photo ID -----
+_TITLE_STOPWORDS = frozenset(
+    "disney pin pins hidden mickey chaser super common wdw dlr set series "
+    "wave trading trader".split()
+)
+# Only these hosts ever become clickable links in photo results. Pin
+# catalog pages only — never a shop or marketplace.
+_LINK_HOSTS = ("pinpics.com", "pinandpop.com")
+
+
+def _words(text):
+    words = re.findall(r"[a-z0-9]+", (text or "").lower())
+    return [w for w in words if w not in _TITLE_STOPWORDS]
+
+
+def _link_is_catalog(link):
+    """True when a candidate link points at a PinPics / Pin & Pop page."""
+    if not link:
+        return False
+    host = re.sub(r"^https?://(www\.)?", "", link).split("/")[0].lower()
+    return host in _LINK_HOSTS or host.endswith(
+        tuple("." + h for h in _LINK_HOSTS))
+
+
+def _match_candidates(db, candidates):
+    """Match Lens candidates against the catalog.
+
+    Returns (matches, web_only). A match is a catalog pin row plus the
+    candidate title/source that found it, scored by ID match first
+    (PinPics PP number or Pin & Pop number in the link), then by
+    shared words between the candidate title and the pin name. At most
+    3 matches. Web-only candidates (no catalog match) are returned
+    with title/source/thumbnail and a link only when it points at a
+    catalog site — never a shop or marketplace link.
+    """
+    by_pinpics = {}
+    by_pinpop = {}
+    all_pins = db.execute(
+        "SELECT p.*, s.year, s.park, s.wave, s.set_name "
+        "FROM pins p JOIN sets s ON s.id = p.set_id").fetchall()
+    for row in all_pins:
+        if row["pinpics_id"]:
+            digits = re.search(r"\d+", str(row["pinpics_id"]))
+            if digits:
+                by_pinpics[digits.group(0)] = row
+        if row["pinpop_id"]:
+            by_pinpop[str(row["pinpop_id"])] = row
+    scored = {}
+    web_only = []
+    for cand in candidates:
+        link = cand.get("link") or ""
+        title = cand.get("title") or ""
+        pin = None
+        score = 0
+        pp = re.search(r"PP(\d+)", link.upper())
+        if pp and pp.group(1) in by_pinpics:
+            pin = by_pinpics[pp.group(1)]
+            score = 100
+        if pin is None:
+            for num in re.findall(r"\d{4,}", link):
+                if num in by_pinpop:
+                    pin = by_pinpop[num]
+                    score = 100
+                    break
+        if pin is None:
+            title_words = set(_words(title))
+            if len(title_words) >= 2:
+                best = None
+                best_score = 0
+                for row in all_pins:
+                    if row["tier"] == "common":
+                        continue
+                    shared = title_words & set(_words(row["pin_name"]))
+                    if len(shared) >= 2:
+                        s = len(shared) * 10
+                        if cand.get("exact_match"):
+                            s += 5
+                        if s > best_score:
+                            best, best_score = row, s
+                if best is not None:
+                    pin, score = best, best_score
+        if pin is not None:
+            prev = scored.get(pin["id"])
+            if prev is None or score > prev["score"]:
+                scored[pin["id"]] = {"pin": pin, "score": score,
+                                     "found_as": title,
+                                     "source": cand.get("source")}
+        else:
+            web_only.append({
+                "title": title,
+                "source": cand.get("source"),
+                "thumbnail": cand.get("thumbnail"),
+                "link": link if _link_is_catalog(link) else None,
+            })
+    matches = sorted(scored.values(), key=lambda m: -m["score"])[:3]
+    return matches, web_only[:3]
+
+
+def _thumb_data_uri(image_bytes, max_side=400):
+    """Small JPEG data URI of an uploaded photo (in-memory only), so
+    the results page can show what was photographed. None when the
+    bytes are not a readable image."""
+    try:
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        img.thumbnail((max_side, max_side))
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=70)
+        return ("data:image/jpeg;base64,"
+                + base64.b64encode(out.getvalue()).decode("ascii"))
+    except Exception:
+        return None
+
+
+def _other_sets_for_pin(db, pin_name, exclude_set_id):
+    """Other sets holding a pin with the same name (look-alikes: e.g.
+    Figment appears in 5 sets). Returns set rows the kid can jump to
+    when the first match is the wrong one."""
+    return db.execute("""
+        SELECT DISTINCT s.id, s.year, s.park, s.wave, s.set_name
+        FROM pins p JOIN sets s ON s.id = p.set_id
+        WHERE p.pin_name = ? AND s.id != ?
+        ORDER BY s.year DESC, s.set_name
+    """, (pin_name, exclude_set_id)).fetchall()
+
+
+@app.route("/identify", methods=["GET", "POST"])
+@login_required
+def identify():
+    """Snap a pin, find out what it is. Login required so a confirmed
+    match can be added to the kid's own book.
+
+    Two photos: FRONT (required) does the Lens search; BACK (optional,
+    but asked for) only gets searched when the front finds nothing in
+    the book — a quota guard on the 250 free searches/month, and the
+    back is what settles pins that look alike from the front.
+
+    Without a SERPAPI_API_KEY the page still loads and says so plainly
+    instead of breaking. Uploaded photos live only in memory for the
+    search — nothing is saved to disk.
+    """
+    if not lens_client.lens_configured():
+        return render_template("identify.html", setup_needed=True)
+    if request.method == "POST":
+        check_csrf()
+        front = request.files.get("photo")
+        if front is None or not front.filename:
+            flash("Pick a photo of the front of the pin first.")
+            return render_template("identify.html", setup_needed=False)
+        front_bytes = front.read()
+        if len(front_bytes) > PHOTO_MAX_BYTES:
+            flash("That front photo is too big (over 10 MB). "
+                  "Try a smaller one.")
+            return render_template("identify.html", setup_needed=False)
+        back = request.files.get("photo_back")
+        back_bytes = None
+        if back is not None and back.filename:
+            back_bytes = back.read()
+            if len(back_bytes) > PHOTO_MAX_BYTES:
+                flash("That back photo is too big (over 10 MB). "
+                      "Try a smaller one.")
+                return render_template("identify.html", setup_needed=False)
+        api_key = os.environ["SERPAPI_API_KEY"].strip()
+        try:
+            image_id = lens_client.upload_image(front_bytes, api_key)
+            candidates = lens_client.search_lens(api_key, image_id)
+        except ValueError as exc:
+            message = str(exc)
+            if "429" in message or "quota" in message.lower():
+                flash("Photo searches are used up for now — "
+                      "try again tomorrow.")
+            elif "401" in message or "403" in message:
+                flash("The photo-search key isn't working — "
+                      "ask Dad to check it.")
+            else:
+                flash("The photo search didn't work — "
+                      "try a clearer photo, straight on, no flash.")
+            return render_template("identify.html", setup_needed=False)
+        db = get_db()
+        matches, web_only = _match_candidates(db, candidates)
+        searched_back = False
+        if not matches and back_bytes:
+            # Front found nothing in the book: spend one more search
+            # on the back photo before giving up. A failed back search
+            # keeps the front results instead of erroring out.
+            try:
+                back_id = lens_client.upload_image(back_bytes, api_key)
+                back_candidates = lens_client.search_lens(api_key, back_id)
+                searched_back = True
+                matches, web_only = _match_candidates(db, back_candidates)
+            except ValueError:
+                pass
+        for m in matches:
+            m["pin"] = dict(m["pin"])
+            m["pin"]["owned"] = db.execute(
+                "SELECT 1 FROM ownership WHERE user_id = ? AND pin_id = ?",
+                (session["user_id"], m["pin"]["id"])).fetchone() is not None
+            m["also_in"] = _other_sets_for_pin(
+                db, m["pin"]["pin_name"], m["pin"]["set_id"])
+        return render_template(
+            "identify.html", setup_needed=False, results=True,
+            matches=matches, web_only=web_only,
+            found=len(matches) + len(web_only),
+            front_thumb=_thumb_data_uri(front_bytes),
+            back_thumb=_thumb_data_uri(back_bytes) if back_bytes else None,
+            searched_back=searched_back)
+    return render_template("identify.html", setup_needed=False)
 
 
 @app.route("/battlers")

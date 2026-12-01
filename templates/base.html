@@ -18,7 +18,10 @@
 <header>
   <a class="logo" href="{{ url_for('index') }}">📌 Pin Book</a>
   <nav>
+    <a href="{{ url_for('wanted_page') }}">Most Wanted</a>
+    <a href="{{ url_for('sets_page') }}">Sets</a>
     {% if current_user %}
+      <a href="{{ url_for('identify') }}">Identify a Pin</a>
       <a href="{{ url_for('collection') }}">My Collection</a>
       <a href="{{ url_for('battlers_page') }}">My Battlers</a>
       <a href="{{ url_for('battle') }}">Battle</a>

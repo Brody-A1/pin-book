@@ -1,0 +1,168 @@
+{
+  "as_of": "2026-11-30",
+  "note": "Prices are recent eBay sold prices (last ~90 days), not promises of value.",
+  "sets": [
+    {
+      "year": 2025,
+      "park": "WDW",
+      "set_name": "Ear Hats",
+      "why_wanted": "Sorcerer Mickey and the super-rare Genie Jafar ear hats are two of the hardest pins to pull from the 2025 packs, and every collector wants them for their board.",
+      "key_pins": [
+        "Sorcerer Mickey",
+        "Genie Jafar"
+      ],
+      "sold_low": 50,
+      "sold_high": 75,
+      "sold_median": 56,
+      "sold_count": 6,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2024,
+      "park": "WDW",
+      "set_name": "Ear Hats",
+      "why_wanted": "Figment in his dragon ear hat plus the spooky Headless Horseman super chaser make this the Halloween set every trader asks about.",
+      "key_pins": [
+        "Figment",
+        "Headless Horseman - Red Cape"
+      ],
+      "sold_low": 30,
+      "sold_high": 60,
+      "sold_median": 40,
+      "sold_count": 7,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2025,
+      "park": "WDW",
+      "set_name": "Castles",
+      "why_wanted": "Castle-shaped pins are a favorite to collect, and the Chernabog castle is the scary-cool chaser everyone hunts for.",
+      "key_pins": [
+        "Chernabog",
+        "Epcot"
+      ],
+      "sold_low": 26,
+      "sold_high": 50,
+      "sold_median": 40,
+      "sold_count": 11,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2025,
+      "park": "WDW",
+      "set_name": "Green Color Story",
+      "why_wanted": "Grogu (Baby Yoda) is the chaser here, and Star Wars fans will trade a lot to get him.",
+      "key_pins": [
+        "Grogu"
+      ],
+      "sold_low": 30,
+      "sold_high": 45,
+      "sold_median": 39,
+      "sold_count": 6,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2026,
+      "park": "WDW",
+      "set_name": "Holiday",
+      "why_wanted": "Chip dressed up for every holiday is super cute, and the Christmas Chip in his stocking is the rare one to find.",
+      "key_pins": [
+        "Christmas - Chip in Stocking with Candy Canes",
+        "Halloween \\u2014 Chip in Witch Hat On Pumpkin"
+      ],
+      "sold_low": 30,
+      "sold_high": 50,
+      "sold_median": 39,
+      "sold_count": 8,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2026,
+      "park": "WDW",
+      "set_name": "Cupcakes",
+      "why_wanted": "Figment as a purple cupcake is the most wanted chaser of the 2026 Wave A packs — pull this one and your whole trading board lights up.",
+      "key_pins": [
+        "Figment",
+        "Stitch"
+      ],
+      "sold_low": 27,
+      "sold_high": 45,
+      "sold_median": 35,
+      "sold_count": 7,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2025,
+      "park": "WDW",
+      "set_name": "Cupcake Treats",
+      "why_wanted": "The Figment cupcake from 2025 is one of the most famous chasers ever, and traders love the whole yummy cupcake set.",
+      "key_pins": [
+        "Figment",
+        "Orange Bird"
+      ],
+      "sold_low": 30,
+      "sold_high": 56,
+      "sold_median": 35,
+      "sold_count": 5,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2025,
+      "park": "WDW",
+      "set_name": "Seasons - Donald Duck",
+      "why_wanted": "Donald dressed for every season is fun to collect, and the Christmas Donald with his candy cane is the chaser everyone wants.",
+      "key_pins": [
+        "Christmas",
+        "Halloween Donald"
+      ],
+      "sold_low": 27,
+      "sold_high": 50,
+      "sold_median": 34,
+      "sold_count": 9,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2025,
+      "park": "WDW",
+      "set_name": "Bubble Wands",
+      "why_wanted": "The Evil Queen with her poison-apple bubble wand is the villain chaser of this set, and villain pins are always popular trades.",
+      "key_pins": [
+        "Evil Queen"
+      ],
+      "sold_low": 20,
+      "sold_high": 35,
+      "sold_median": 33,
+      "sold_count": 7,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2025,
+      "park": "WDW",
+      "set_name": "Pin Trading 25th Anniversary",
+      "why_wanted": "This set celebrates 25 years of pin trading, and the Figment chaser is the special one collectors hunt for.",
+      "key_pins": [
+        "Figment"
+      ],
+      "sold_low": 25,
+      "sold_high": 40,
+      "sold_median": 32,
+      "sold_count": 4,
+      "condition_note": "New/good condition comps"
+    },
+    {
+      "year": 2025,
+      "park": "WDW",
+      "set_name": "Blue Color Story",
+      "why_wanted": "All-blue pins look awesome together on a board, and the Genie chaser is the bright star of the set.",
+      "key_pins": [
+        "Genie",
+        "Stitch"
+      ],
+      "sold_low": 25,
+      "sold_high": 30,
+      "sold_median": 28,
+      "sold_count": 4,
+      "condition_note": "Good condition comps (one listing noted a flaw)"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{# Shared rarity badge. The catalog marks tiers only — common, chaser,
+   super_chaser — so only chasers and super chasers get a "rare" badge.
+   There is NO completer marker in the data; never invent one here. #}
+{% macro tier_badge(tier) -%}
+  <span class="badge {{ tier }}">{{ '★ Super Chaser — rare' if tier == 'super_chaser' else ('★ Chaser — rare' if tier == 'chaser' else 'Common') }}</span>
+{%- endmacro %}

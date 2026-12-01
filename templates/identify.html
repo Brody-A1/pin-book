@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tier_badge %}
+{% block title %}Identify a Pin · Pin Book{% endblock %}
+{% block content %}
+<h1>📸 Identify a Pin</h1>
+{% if setup_needed %}
+<p class="note">Photo search isn't set up yet — ask Dad to add the
+photo-search key, then this button will work.</p>
+{% else %}
+<p>Take photos of a pin, straight on, no flash, and we'll look it up
+for you.</p>
+<form method="post" enctype="multipart/form-data" class="auth">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>Photo of the FRONT of the pin
+    <input type="file" name="photo" accept="image/*"
+           capture="environment" required>
+  </label>
+  <label>Photo of the BACK of the pin
+    <input type="file" name="photo_back" accept="image/*"
+           capture="environment">
+  </label>
+  <p class="note">The front photo does the searching. Add the back too —
+  it settles pins that look alike from the front, and it's what we use
+  if the front doesn't find a match.</p>
+  <button type="submit">Find this pin</button>
+</form>
+<p class="note">Pins that look almost alike come back as a shortlist —
+tap the one that matches yours. A fresh photo works best; screenshots
+and old photos sometimes don't read.</p>
+{% endif %}
+{% if results %}
+  <h2>What we found</h2>
+  {% if front_thumb or back_thumb %}
+  <div class="your-photos">
+    <p><strong>Your photos:</strong></p>
+    {% if front_thumb %}
+    <figure><img src="{{ front_thumb }}" alt="Front of your pin">
+      <figcaption>Front</figcaption></figure>
+    {% endif %}
+    {% if back_thumb %}
+    <figure><img src="{{ back_thumb }}" alt="Back of your pin">
+      <figcaption>Back</figcaption></figure>
+    {% endif %}
+  </div>
+  {% if searched_back %}
+  <p class="note">The front photo didn't match anything in the book, so
+  we also searched the back photo.</p>
+  {% endif %}
+  {% endif %}
+  {% if matches %}
+  <div class="cards">
+    {% for m in matches %}
+    <article class="card">
+      {% if m.pin.image_url %}
+      <img src="{{ m.pin.image_url }}" alt="{{ m.pin.pin_name }}"
+           loading="lazy" onerror="this.style.display='none'">
+      {% endif %}
+      <h2>{{ m.pin.pin_name }}</h2>
+      <p class="meta">{{ m.pin.year }} · {{ m.pin.park }} ·
+        {{ m.pin.wave }} · {{ m.pin.set_name }}</p>
+      <p>{{ tier_badge(m.pin.tier) }}</p>
+      <p class="ids">
+        {% if m.pin.pinpics_id %}PinPics {{ m.pin.pinpics_id }}{% endif %}
+        {% if m.pin.pinpics_id and m.pin.pinpop_id %} · {% endif %}
+        {% if m.pin.pinpop_id %}Pin &amp; Pop #{{ m.pin.pinpop_id }}{% endif %}
+      </p>
+      {% if m.found_as %}
+      <p class="ids">Matched as: {{ m.found_as }}</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('toggle') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="pin_id" value="{{ m.pin.id }}">
+        <input type="hidden" name="set_id" value="{{ m.pin.set_id }}">
+        <button type="submit" class="{{ 'owned' if m.pin.owned else '' }}">
+          {{ '✓ Owned — tap to remove' if m.pin.owned else 'I own this pin' }}
+        </button>
+      </form>
+      <p><a href="{{ url_for('set_page', set_id=m.pin.set_id) }}">See it in its set →</a></p>
+      {% if m.also_in %}
+      <p class="ids">Also in:
+        {% for s in m.also_in %}
+        <a href="{{ url_for('set_page', set_id=s.id) }}">{{ s.set_name }} ({{ s.year }})</a>{% if not loop.last %} · {% endif %}
+        {% endfor %}
+      </p>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if web_only %}
+  <h2>Looks like these, but not in the book yet</h2>
+  <div class="cards">
+    {% for w in web_only %}
+    <article class="card">
+      {% if w.thumbnail %}
+      <img src="{{ w.thumbnail }}" alt="{{ w.title }}" loading="lazy"
+           onerror="this.style.display='none'">
+      {% endif %}
+      <h2>{{ w.title }}</h2>
+      {% if w.source %}<p class="meta">{{ w.source }}</p>{% endif %}
+      {% if w.link %}
+      <p><a href="{{ w.link }}" target="_blank" rel="noopener">See the catalog page →</a></p>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+  <p class="note">Found a pin the book doesn't have yet? Tell Dad and he
+  can add it.</p>
+  {% endif %}
+  {% if not found %}
+  <p class="note">Nothing matched that photo. Try again closer up, with
+  the pin filling the frame, straight on, no flash.</p>
+  {% endif %}
+  <p><a href="{{ url_for('identify') }}">Try another photo →</a></p>
+{% endif %}
+{% endblock %}

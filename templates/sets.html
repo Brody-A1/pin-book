@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tier_badge %}
+{% block title %}Sets Library · Pin Book{% endblock %}
+{% block content %}
+<h1>📚 Sets Library</h1>
+<p>Every set in the book — {{ total_sets }} sets to hunt for at the
+pin-trading boards. Tap a set to see all its pins.</p>
+<form method="get" class="search">
+  <label>Find a set
+    <input type="search" name="q" value="{{ q }}"
+           placeholder="e.g. Cupcakes">
+  </label>
+  <button type="submit">Search</button>
+  {% if q %}<a href="{{ url_for('sets_page') }}">Show all sets</a>{% endif %}
+</form>
+{% if not sets %}
+<p class="note">No sets match “{{ q }}”. Try a different name.</p>
+{% endif %}
+<div class="set-grid">
+  {% for s in sets %}
+  <article class="set-card">
+    <h2><a href="{{ url_for('set_page', set_id=s.id) }}">{{ s.set_name }}</a></h2>
+    <p class="meta">{{ s.park }} · {{ s.wave }} · {{ s.year }}</p>
+    <p>{{ s.pins }} pin{{ 's' if s.pins != 1 }}
+      {% if current_user %}· {{ s.owned }} owned{% endif %}</p>
+    {% if s.chasers or s.super_chasers %}
+    <p><span class="badge chaser">★ {{ s.chasers + s.super_chasers }} rare pin{{ 's' if s.chasers + s.super_chasers != 1 }} in this set</span></p>
+    {% endif %}
+    {% set feats = featured.get(s.id, []) %}
+    {% if feats %}
+    <div class="set-thumbs">
+      {% for p in feats %}
+      <figure>
+        <img src="{{ p.image_url }}" alt="{{ p.pin_name }}" loading="lazy"
+             onerror="this.style.display='none'">
+        <figcaption>{{ p.pin_name }}
+          {% if p.tier != 'common' %}<br>{{ tier_badge(p.tier) }}{% endif %}
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <p><a href="{{ url_for('set_page', set_id=s.id) }}">See all {{ s.pins }} pins →</a></p>
+  </article>
+  {% endfor %}
+</div>
+<p class="note">★ Chaser and ★ Super Chaser pins are the rare ones in a
+set — that's why they're marked gold. No pin here is marked as a
+completer: the catalog doesn't record which pin completes a set.</p>
+{% endblock %}

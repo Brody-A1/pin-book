@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import tier_badge %}
 {% block title %}{{ s.set_name }} ({{ s.year }}) · Pin Book{% endblock %}
 {% block content %}
 <p><a href="{{ url_for('browse_year', year=s.year) }}">← {{ s.year }} sets</a></p>
@@ -16,7 +17,7 @@
     {% endif %}
     <h2>{{ p.pin_name }}</h2>
     <p>
-      <span class="badge {{ p.tier }}">{{ 'Super Chaser' if p.tier == 'super_chaser' else ('Chaser' if p.tier == 'chaser' else 'Common') }}</span>
+      {{ tier_badge(p.tier) }}
     </p>
     <p class="ids">
       {% if p.pinpics_id %}PinPics {{ p.pinpics_id }}{% endif %}

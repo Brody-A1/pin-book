@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import tier_badge %}
+{% block title %}Most Wanted · Pin Book{% endblock %}
+{% block content %}
+<h1>⭐ Most Wanted</h1>
+<p>These are the sets collectors want most — the ones worth hunting for
+at the pin-trading boards. Prices are what these pins <strong>recently
+sold for on eBay</strong> (as of {{ wanted.as_of }}), not promises of
+value. {{ wanted.note }}</p>
+{% for e in wanted.entries %}
+<section class="wanted-card">
+  <h2>{{ e.set_name }} ({{ e.year }})</h2>
+  <p class="meta">{{ e.park }} · {{ e.sold_count }} sold comps
+    {% if e.condition_note %} · {{ e.condition_note }}{% endif %}</p>
+  <p>{{ e.why_wanted }}</p>
+  <p><strong>Recently sold: ${{ e.sold_low }}–${{ e.sold_high }}</strong>
+    (middle sale ${{ e.sold_median }})</p>
+  {% if e.pins %}
+  <div class="key-pins">
+    {% for p in e.pins %}
+    <div class="mini">
+      {% if p.image_url %}
+      <img src="{{ p.image_url }}" alt="{{ p.pin_name }}" loading="lazy"
+           onerror="this.style.display='none'">
+      {% endif %}
+      <p><strong>{{ p.pin_name }}</strong></p>
+      <p>{{ tier_badge(p.tier) }}</p>
+      {% if current_user %}
+      <form method="post" action="{{ url_for('toggle') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="pin_id" value="{{ p.id }}">
+        <input type="hidden" name="set_id" value="{{ p.set_id }}">
+        <button type="submit" class="{{ 'owned' if p.owned else '' }}">
+          {{ '✓ Owned — tap to remove' if p.owned else 'I own this pin' }}
+        </button>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <p>
+    {% for s in e.sets %}
+    <a href="{{ url_for('set_page', set_id=s.id) }}">See the full {{ s.wave }} set →</a>
+    {% if not loop.last %} · {% endif %}
+    {% endfor %}
+  </p>
+</section>
+{% endfor %}
+<p class="note">Know a set that should be on this list? Tell Dad and he can
+add it. Prices change — what a pin sold for last month isn't a promise
+for next month.</p>
+{% endblock %}
