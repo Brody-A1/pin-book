@@ -151,6 +151,15 @@ def main():
           f"(+ {n_added} from added_pins.json)")
     print(f"database: {db_path} (users untouched: {n_users}; "
           f"ownership restored: {restored}, dropped: {dropped})")
+    # Every pin should show a photo on its set page. Call out any
+    # pin added without one, so a name-only card never slips through
+    # silently again (the Lemon is the one known exception: no photo
+    # of the WDW version exists anywhere).
+    no_image = sorted({e["pin_name"] for e in entries
+                       if not e.get("image_url")})
+    if no_image:
+        print(f"WARNING: {len(no_image)} pin(s) have no photo: "
+              f"{', '.join(no_image)}")
 
 
 if __name__ == "__main__":
