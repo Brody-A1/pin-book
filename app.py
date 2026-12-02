@@ -408,7 +408,12 @@ def _match_candidates(db, candidates):
     Returns (matches, web_only). A match is a catalog pin row plus the
     candidate title/source that found it, scored by ID match first
     (PinPics PP number or Pin & Pop number in the link), then by
-    shared words between the candidate title and the pin name. At most
+    shared words between the candidate title and the pin name — but
+    title-word matching only runs when the candidate link points at a
+    catalog site (PinPics / Pin & Pop). A marketplace listing title
+    names a listing Lens happened to return, not the photographed pin,
+    so it must never claim a pin (a Mercari "orange bird" listing once
+    claimed the Orange Bird chaser for a Pascal photo). At most
     3 matches. Web-only candidates (no catalog match) are returned
     with title/source/thumbnail and a link only when it points at a
     catalog site — never a shop or marketplace link.
@@ -442,7 +447,10 @@ def _match_candidates(db, candidates):
                     pin = by_pinpop[num]
                     score = 100
                     break
-        if pin is None:
+        # Title-word matching only from catalog pages: a marketplace
+        # listing title names a listing Lens happened to return, not the
+        # photographed pin, so it must never claim a pin.
+        if pin is None and _link_is_catalog(link):
             title_words = set(_words(title))
             if len(title_words) >= 2:
                 best = None
