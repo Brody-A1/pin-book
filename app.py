@@ -248,17 +248,30 @@ def toggle():
     pin_id = request.form.get("pin_id", type=int)
     set_id = request.form.get("set_id", type=int)
     db = get_db()
-    pin = db.execute("SELECT id FROM pins WHERE id = ?", (pin_id,)).fetchone()
+    pin = db.execute("SELECT id, pin_name FROM pins WHERE id = ?",
+                     (pin_id,)).fetchone()
     if pin is None:
         abort(404)
     row = db.execute("SELECT 1 FROM ownership WHERE user_id = ? AND pin_id = ?",
                      (session["user_id"], pin_id)).fetchone()
+    who = (session.get("username") or "").strip()
+    if not who:
+        u = current_user()
+        who = u["username"] if u is not None else ""
     if row:
         db.execute("DELETE FROM ownership WHERE user_id = ? AND pin_id = ?",
                    (session["user_id"], pin_id))
+        if who:
+            flash(f"Removed {pin['pin_name']} from {who.title()}’s collection.")
+        else:
+            flash(f"Removed {pin['pin_name']} from your collection.")
     else:
         db.execute("INSERT INTO ownership (user_id, pin_id) VALUES (?, ?)",
                    (session["user_id"], pin_id))
+        if who:
+            flash(f"Added {pin['pin_name']} to {who.title()}’s collection.")
+        else:
+            flash(f"Added {pin['pin_name']} to your collection.")
     db.commit()
     return redirect(url_for("set_page", set_id=set_id))
 

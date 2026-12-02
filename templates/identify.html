@@ -56,6 +56,7 @@ and old photos sometimes don't read.</p>
            loading="lazy" onerror="this.style.display='none'">
       {% endif %}
       <h2>{{ m.pin.pin_name }}</h2>
+      <p><strong>From the set: <a href="{{ url_for('set_page', set_id=m.pin.set_id) }}">{{ m.pin.set_name }} ({{ m.pin.year }})</a></strong></p>
       <p class="meta">{{ m.pin.year }} · {{ m.pin.park }} ·
         {{ m.pin.wave }} · {{ m.pin.set_name }}</p>
       <p>{{ tier_badge(m.pin.tier) }}</p>
@@ -67,12 +68,13 @@ and old photos sometimes don't read.</p>
       {% if m.found_as %}
       <p class="ids">Matched as: {{ m.found_as }}</p>
       {% endif %}
+      {% set owner = current_user.username|title %}
       <form method="post" action="{{ url_for('toggle') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="pin_id" value="{{ m.pin.id }}">
         <input type="hidden" name="set_id" value="{{ m.pin.set_id }}">
         <button type="submit" class="{{ 'owned' if m.pin.owned else '' }}">
-          {{ '✓ Owned — tap to remove' if m.pin.owned else 'I own this pin' }}
+          {{ '✓ In ' + owner + '’s collection — tap to remove' if m.pin.owned else 'Add to ' + owner + '’s collection' }}
         </button>
       </form>
       <p><a href="{{ url_for('set_page', set_id=m.pin.set_id) }}">See it in its set →</a></p>

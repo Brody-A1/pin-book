@@ -26,12 +26,13 @@ value. {{ wanted.note }}</p>
       <p><strong>{{ p.pin_name }}</strong></p>
       <p>{{ tier_badge(p.tier) }}</p>
       {% if current_user %}
+      {% set owner = current_user.username|title %}
       <form method="post" action="{{ url_for('toggle') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="pin_id" value="{{ p.id }}">
         <input type="hidden" name="set_id" value="{{ p.set_id }}">
         <button type="submit" class="{{ 'owned' if p.owned else '' }}">
-          {{ '✓ Owned — tap to remove' if p.owned else 'I own this pin' }}
+          {{ '✓ In ' + owner + '’s collection — tap to remove' if p.owned else 'Add to ' + owner + '’s collection' }}
         </button>
       </form>
       {% endif %}
