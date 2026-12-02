@@ -23,6 +23,7 @@ import random
 import re
 import secrets
 import sqlite3
+from datetime import date
 from functools import wraps
 
 import battlers
@@ -638,6 +639,24 @@ def _year_from_title(title):
     return None
 
 
+_CURRENT_YEAR = date.today().year
+
+
+def _guess_new_set_name(title):
+    """Best-guess new-set name from a photo-search listing title.
+
+    The set name is usually the pin name minus its last, pin-specific
+    word ("Colorful Pascal Yellow" -> "Colorful Pascal"). It is only
+    a prefilled guess — the user can edit it, and the form never
+    blocks on it.
+    """
+    name = _clean_pin_name(title)
+    words = name.split()
+    if len(words) >= 3:
+        return " ".join(words[:-1])
+    return name
+
+
 def _suggest_set(db, title):
     """Best existing set for a listing title, by shared words + year.
 
@@ -723,12 +742,15 @@ def add_pin():
             "tier": "common",
             "set_id": suggested["id"] if suggested else "new",
             # The new-set fields are hidden unless "New set..." is
-            # picked, but they still come prefilled from the
-            # suggestion (or the title) so a kid never has to type
-            # a set name, year, park or wave from scratch.
-            "new_set_name": suggested["set_name"] if suggested else "",
+            # picked, but they still come prefilled — from the
+            # suggestion when the book has the set, otherwise from a
+            # best guess off the title (plus the current year when
+            # the title has none) — so a kid never has to type a set
+            # name, year, park or wave from scratch.
+            "new_set_name": (suggested["set_name"] if suggested else
+                             _guess_new_set_name(title)),
             "new_year": (suggested["year"] if suggested else
-                         _year_from_title(title) or ""),
+                         _year_from_title(title) or _CURRENT_YEAR),
             "new_park": suggested["park"] if suggested else "WDW",
             "new_wave": suggested["wave"] if suggested else "",
             "image_url": request.args.get("thumbnail") or "",
@@ -764,19 +786,19 @@ def add_pin():
         flash("Give the pin a name first.")
         return show(form, sets)
     if set_choice == "new":
-        if not form["new_set_name"]:
-            flash("Name the new set, or pick an existing one.")
-            return show(form, sets)
+        # The set fields are a best guess, never a blocker: a blank
+        # name or year still adds the pin, under "Needs a Set" in the
+        # current year, so a kid can tap the button and sort the set
+        # out later instead of hitting an error.
+        set_name = form["new_set_name"] or "Needs a Set"
         try:
             year = int(form["new_year"])
         except (TypeError, ValueError):
             year = 0
         if not 2000 <= year <= 2026:
-            flash("Pick a year for the new set.")
-            return show(form, sets)
+            year = _year_from_title(title) or _CURRENT_YEAR
         park = form["new_park"] or "WDW"
         wave = form["new_wave"]
-        set_name = form["new_set_name"]
         s = db.execute(
             "SELECT * FROM sets WHERE year = ? AND park = ? AND wave = ? "
             "AND set_name = ?",

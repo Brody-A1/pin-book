@@ -34,7 +34,10 @@ next time it matches straight from a photo.</p>
     </select>
   </label>
   <p class="note">If the set isn't listed, pick "New set…" — the fields
-  appear below, already filled in from the photo result:</p>
+  appear below, already filled in with our best guess from the photo
+  result. Fix them if they're wrong, or just tap the button: a pin
+  with no set yet goes in under "Needs a Set" with its photo, and you
+  can sort the set out later.</p>
   <div id="new-set-fields"{% if form.set_id != 'new' %} hidden{% endif %}>
   <label>New set name
     <input type="text" name="new_set_name" value="{{ form.new_set_name }}"
