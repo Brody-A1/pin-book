@@ -8,6 +8,11 @@ SerpAPI free tier: 250 searches/month; only successful searches count.
 Upload: POST https://serpapi.com/image, multipart field "image".
 Search: GET https://serpapi.com/search.json, engine=google_lens.
 The image_id from an upload expires after 10 minutes.
+
+search_pinpics is the same SerpAPI account doing a plain Google search
+restricted to pinpics.com: PinPics pages 403 to automated fetches, so
+an unknown pin's set is read off the search response, never by
+fetching pinpics.com.
 """
 import io
 import os
@@ -196,3 +201,56 @@ def search_lens(api_key, image_id):
                 }
             )
     return candidates
+
+
+def search_pinpics(api_key, query):
+    """One Google search (engine=google). The query is passed through
+    as-is — the caller restricts it to pinpics.com with
+    site:pinpics.com, since PinPics pages 403 to automated fetches
+    and the set name, PP number and year are read off the search
+    response only, never by fetching pinpics.com. Returns organic
+    results [{title, link, snippet}]. Raises ValueError on
+    HTTP/contract failure; an empty list is a successful search with
+    no matches, not an error.
+    """
+    params = {
+        "engine": "google",
+        "api_key": api_key,
+        "q": query,
+        "hl": "en",
+        "gl": "us",
+        "num": 10,
+    }
+    try:
+        resp = requests.get(SERPAPI_SEARCH_URL, params=params, timeout=60)
+    except Exception as exc:  # noqa: BLE001 - surfaced as a short note
+        raise ValueError(f"PinPics search failed: {exc}") from exc
+    if resp.status_code != 200:
+        raise ValueError(f"PinPics search returned HTTP {resp.status_code}.")
+    try:
+        payload = resp.json()
+    except Exception:
+        raise ValueError("PinPics search returned invalid JSON.") from None
+    if not isinstance(payload, dict) or payload.get("error"):
+        raise ValueError(
+            f"PinPics search failed: {payload.get('error', 'unknown error')}"
+            if isinstance(payload, dict)
+            else "PinPics search failed."
+        )
+    results = []
+    organic = payload.get("organic_results")
+    if isinstance(organic, list):
+        for o in organic:
+            if not isinstance(o, dict):
+                continue
+            title = o.get("title")
+            if not isinstance(title, str) or not title.strip():
+                continue
+            results.append(
+                {
+                    "title": title.strip(),
+                    "link": _str_or_none(o.get("link")),
+                    "snippet": _str_or_none(o.get("snippet")),
+                }
+            )
+    return results

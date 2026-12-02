@@ -23,6 +23,7 @@ import random
 import re
 import secrets
 import sqlite3
+from collections import Counter
 from datetime import date
 from functools import wraps
 
@@ -602,13 +603,21 @@ def identify():
                 (session["user_id"], m["pin"]["id"])).fetchone() is not None
             m["also_in"] = _other_sets_for_pin(
                 db, m["pin"]["pin_name"], m["pin"]["set_id"])
+        if not matches and web_only:
+            # No catalog match: spend one more SerpAPI search looking
+            # the top look-alike up on PinPics, so its card can offer
+            # a one-tap add (pin + set together) instead of the form.
+            # At most one extra search per identify, on the quota.
+            web_only[0]["lookup"] = _lookup_pin_set(
+                api_key, web_only[0]["title"])
         return render_template(
             "identify.html", setup_needed=False, results=True,
             matches=matches, web_only=web_only,
             found=len(matches) + len(web_only),
             front_thumb=_thumb_data_uri(front_bytes),
             back_thumb=_thumb_data_uri(back_bytes) if back_bytes else None,
-            searched_back=searched_back)
+            searched_back=searched_back,
+            current_year=_CURRENT_YEAR)
     return render_template("identify.html", setup_needed=False)
 
 
@@ -630,13 +639,113 @@ def _clean_pin_name(title):
     return " ".join(kept).title() or head.strip()
 
 
+def _years_in_text(text):
+    """All plausible release years (2000-2026) in a string, in order."""
+    return [int(t) for t in re.findall(r"\d{4}", text or "")
+            if 2000 <= int(t) <= 2026]
+
+
 def _year_from_title(title):
     """First plausible release year (2000-2026) in a listing title."""
-    for token in re.findall(r"\d{4}", title or ""):
-        year = int(token)
-        if 2000 <= year <= 2026:
-            return year
-    return None
+    years = _years_in_text(title)
+    return years[0] if years else None
+
+
+_PINPICS_PIN_RE = re.compile(r"pinpics\.com/pin/(\d+)", re.IGNORECASE)
+
+
+def _parse_pinpics_result(result):
+    """Parse one SerpAPI organic result into a PinPics pin + set.
+
+    PinPics result titles read "PP123456 - Pin Name - Set Name - ...
+    - PinPics" (the PP prefix and the trailing site name vary); the
+    link carries the PP number (pinpics.com/pin/<id>). Returns
+    {pin_name, set_name, pinpics_id} or None when the result is not
+    a pin page — a PinPics search page has no pin link, so its title
+    can never pass the link check. Never fetches pinpics.com: the
+    pages 403 to automated fetches, so only the search response is
+    used.
+    """
+    if not isinstance(result, dict):
+        return None
+    link = result.get("link") or ""
+    m = _PINPICS_PIN_RE.search(link)
+    if not m:
+        return None
+    title = (result.get("title") or "").strip()
+    title = re.sub(r"^PP\d+\s*-\s*", "", title, flags=re.IGNORECASE)
+    title = re.sub(r"\s*-\s*PinPics\s*$", "", title, flags=re.IGNORECASE)
+    parts = [p.strip() for p in title.split(" - ")]
+    if len(parts) < 2 or not parts[0] or not parts[1]:
+        return None
+    return {"pin_name": parts[0], "set_name": parts[1],
+            "pinpics_id": "PP" + m.group(1)}
+
+
+def _mentions_pin_or_set(text, pin_name, set_name):
+    """True when a snippet/title is about this pin or set: it carries
+    every word of the set name, or every word of a multi-word pin
+    name. A one-word pin name ("Lady") is too generic to gate on
+    alone — the set name is the anchor."""
+    words = set(re.findall(r"[a-z0-9]+", (text or "").lower()))
+    set_words = set(re.findall(r"[a-z0-9]+", (set_name or "").lower()))
+    if set_words and set_words <= words:
+        return True
+    pin_words = set(re.findall(r"[a-z0-9]+", (pin_name or "").lower()))
+    return len(pin_words) >= 2 and pin_words <= words
+
+
+def _year_from_search_results(results, pin_name, set_name):
+    """Best year for a pin/set from SerpAPI snippets: the most
+    frequent plausible year (2000-2026) in a result whose title or
+    snippet is about this pin or set. None when no such result
+    carries a year."""
+    counts = Counter()
+    for result in results or []:
+        if not isinstance(result, dict):
+            continue
+        text = ((result.get("title") or "") + " "
+                + (result.get("snippet") or ""))
+        if _mentions_pin_or_set(text, pin_name, set_name):
+            counts.update(_years_in_text(text))
+    if not counts:
+        return None
+    return counts.most_common(1)[0][0]
+
+
+def _lookup_pin_set(api_key, candidate_title):
+    """Look up an unknown pin's set on PinPics, via SerpAPI Google.
+
+    Runs only for the top web-only candidate when a photo matched
+    nothing in the book. One SerpAPI call at most; returns
+    {pin_name, set_name, pinpics_id, year} or None. The year comes
+    from the candidate listing title first, then from snippets about
+    the same pin or set; when no year turns up anywhere the year is
+    None — never silently stamped with the current year. Parses
+    only the search response: PinPics (and Pin & Pop) pages 403 to
+    automated fetches, so they are never fetched.
+    """
+    query = _clean_pin_name(candidate_title)
+    if not query:
+        return None
+    try:
+        results = lens_client.search_pinpics(
+            api_key, f"site:pinpics.com {query}")
+    except ValueError:
+        return None
+    parsed = None
+    for result in results or []:
+        parsed = _parse_pinpics_result(result)
+        if parsed is not None:
+            break
+    if parsed is None:
+        return None
+    year = _year_from_title(candidate_title)
+    if year is None:
+        year = _year_from_search_results(results, parsed["pin_name"],
+                                         parsed["set_name"])
+    parsed["year"] = year
+    return parsed
 
 
 _CURRENT_YEAR = date.today().year
@@ -767,6 +876,13 @@ def add_pin():
     image_url = (request.form.get("image_url") or "").strip()
     if not image_url.startswith(("http://", "https://")):
         image_url = None
+    pinpics_id = (request.form.get("pinpics_id") or "").strip()
+    # Only a well-formed PP id is kept: it is what lets a later photo
+    # search ID-match this pin, so a bad value is dropped, not stored.
+    if not re.fullmatch(r"PP\d+", pinpics_id, re.IGNORECASE):
+        pinpics_id = None
+    else:
+        pinpics_id = "PP" + pinpics_id[2:]
     title = (request.form.get("title") or "").strip()
     source = (request.form.get("source") or "").strip()
     set_choice = (request.form.get("set_id") or "").strip()
@@ -833,7 +949,7 @@ def add_pin():
         notes += f": {title}" + (f" ({source})" if source else "")
     entry = {"year": year, "park": park, "wave": wave, "set": set_name,
              "pin_name": pin_name, "tier": tier,
-             "pinpics_id": None, "pinpop_id": None,
+             "pinpics_id": pinpics_id, "pinpop_id": None,
              "image_url": image_url, "source_notes": notes[:200]}
     _append_added_entry(entry)
     try:
@@ -846,7 +962,8 @@ def add_pin():
             """INSERT INTO pins
                (set_id, pin_name, tier, pinpics_id, pinpop_id, image_url,
                 source_notes) VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (set_id, pin_name, tier, None, None, image_url, entry["source_notes"]))
+            (set_id, pin_name, tier, pinpics_id, None, image_url,
+             entry["source_notes"]))
         pin_id = cur.lastrowid
         db.execute(
             "INSERT OR IGNORE INTO ownership (user_id, pin_id) "

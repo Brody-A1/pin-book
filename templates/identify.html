@@ -103,18 +103,37 @@ and old photos sometimes don't read.</p>
       {% if w.link %}
       <p><a href="{{ w.link }}" target="_blank" rel="noopener">See the catalog page →</a></p>
       {% endif %}
+      {% if w.lookup %}
+      <form method="post" action="{{ url_for('add_pin') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="pin_name" value="{{ w.lookup.pin_name }}">
+        <input type="hidden" name="tier" value="common">
+        <input type="hidden" name="set_id" value="new">
+        <input type="hidden" name="new_set_name" value="{{ w.lookup.set_name }}">
+        <input type="hidden" name="new_year" value="{{ w.lookup.year or '' }}">
+        <input type="hidden" name="new_park" value="WDW">
+        <input type="hidden" name="new_wave" value="">
+        <input type="hidden" name="image_url" value="{{ w.thumbnail or '' }}">
+        <input type="hidden" name="title" value="{{ w.title }}">
+        <input type="hidden" name="source" value="{{ w.source or '' }}">
+        <input type="hidden" name="pinpics_id" value="{{ w.lookup.pinpics_id }}">
+        <button type="submit">Add {{ w.lookup.pin_name }} to the book — {{ w.lookup.set_name }}{% if w.lookup.year %} ({{ w.lookup.year }}){% else %} — year not found, will file as {{ current_year }}{% endif %}</button>
+      </form>
+      {% else %}
       <form method="get" action="{{ url_for('add_pin') }}">
         <input type="hidden" name="title" value="{{ w.title }}">
         <input type="hidden" name="thumbnail" value="{{ w.thumbnail or '' }}">
         <input type="hidden" name="source" value="{{ w.source or '' }}">
         <button type="submit">Add this pin to the book</button>
       </form>
+      {% endif %}
     </article>
     {% endfor %}
   </div>
-  <p class="note">Found a pin the book doesn't have yet? Tap "Add this pin
-  to the book" on its card — the pin joins your collection and its set
-  joins the library.</p>
+  <p class="note">Found a pin the book doesn't have yet? When we can tell
+  what set it belongs to, its card adds the pin and its set together
+  with one tap — otherwise tap "Add this pin to the book" and fill in
+  the set.</p>
   {% endif %}
   {% if not found %}
   <p class="note">Nothing matched that photo. Try again closer up, with
