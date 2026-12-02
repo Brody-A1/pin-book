@@ -528,9 +528,13 @@ def identify():
     match can be added to the kid's own book.
 
     Two photos: FRONT (required) does the Lens search; BACK (optional,
-    but asked for) only gets searched when the front finds nothing in
-    the book — a quota guard on the 250 free searches/month, and the
-    back is what settles pins that look alike from the front.
+    but asked for) only gets searched when the front finds nothing at
+    all — no match and no look-alikes. That's a quota guard on the 250
+    free searches/month, and a guard against the back photo: a pin's
+    back is a generic gold pattern, so searching it when the front
+    already found look-alikes can replace good results with a wrong
+    match. The back is what settles pins that look alike from the
+    front, and it's what we use if the front doesn't find a match.
 
     Without a SERPAPI_API_KEY the page still loads and says so plainly
     instead of breaking. Uploaded photos live only in memory for the
@@ -576,9 +580,12 @@ def identify():
         db = get_db()
         matches, web_only = _match_candidates(db, candidates)
         searched_back = False
-        if not matches and back_bytes:
-            # Front found nothing in the book: spend one more search
-            # on the back photo before giving up. A failed back search
+        if not matches and not web_only and back_bytes:
+            # Front found nothing at all (no match, no look-alikes):
+            # spend one more search on the back photo before giving up.
+            # The back is only searched here — a pin's back is a generic
+            # gold pattern, so searching it when the front already found
+            # look-alikes can wipe out good results with a wrong match. A failed back search
             # keeps the front results instead of erroring out.
             try:
                 back_id = lens_client.upload_image(back_bytes, api_key)
