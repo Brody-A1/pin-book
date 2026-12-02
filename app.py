@@ -41,6 +41,14 @@ app.config["SECRET_KEY"] = os.environ.get(
 app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
 WANTED_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "data", "wanted.json")
+# Pins added from photo search live here (same entry shape as
+# data/chasers.json). seed.py merges this file in, so an added pin
+# survives a re-seed; the app writes it on every /add-pin submit.
+# Tests point it at a scratch file with PINBOOK_ADDED_JSON.
+ADDED_PATH = os.environ.get(
+    "PINBOOK_ADDED_JSON",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                 "data", "added_pins.json"))
 PHOTO_MAX_BYTES = 10 * 1024 * 1024
 DB_PATH = os.environ.get("PINBOOK_DB",
                          os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -594,6 +602,233 @@ def identify():
             back_thumb=_thumb_data_uri(back_bytes) if back_bytes else None,
             searched_back=searched_back)
     return render_template("identify.html", setup_needed=False)
+
+
+_ADD_NAME_STOPWORDS = frozenset(
+    "disney trading pins pin hidden mickey series like new individual "
+    "collectible wave set wdw dlr".split())
+
+
+def _clean_pin_name(title):
+    """Prefill a pin name from a photo-search listing title.
+
+    Drops the site suffix (after '|'), the year, and generic words;
+    the user can edit the result on the add form.
+    """
+    head = (title or "").split("|")[0]
+    words = re.findall(r"[a-z0-9]+", head.lower())
+    kept = [w for w in words
+            if w not in _ADD_NAME_STOPWORDS and not re.fullmatch(r"\d{4}", w)]
+    return " ".join(kept).title() or head.strip()
+
+
+def _year_from_title(title):
+    """First plausible release year (2000-2026) in a listing title."""
+    for token in re.findall(r"\d{4}", title or ""):
+        year = int(token)
+        if 2000 <= year <= 2026:
+            return year
+    return None
+
+
+def _suggest_set(db, title):
+    """Best existing set for a listing title, by shared words + year.
+
+    Returns the set row or None. A suggestion needs at least two
+    shared non-stopword words with the set name — a year match alone
+    is never enough to claim a set.
+    """
+    title_words = set(_words(title))
+    year = _year_from_title(title)
+    best = None
+    best_score = 0
+    for s in db.execute("SELECT * FROM sets").fetchall():
+        shared = title_words & set(_words(s["set_name"]))
+        if len(shared) < 2:
+            continue
+        score = len(shared) * 10 + (5 if year and year == s["year"] else 0)
+        if score > best_score:
+            best, best_score = s, score
+    return best
+
+
+def _load_added_entries():
+    """User-added catalog entries (pins/sets added from photo search)."""
+    try:
+        with open(ADDED_PATH, encoding="utf-8") as fh:
+            entries = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    return entries if isinstance(entries, list) else []
+
+
+def _save_added_entries(entries):
+    os.makedirs(os.path.dirname(ADDED_PATH), exist_ok=True)
+    with open(ADDED_PATH, "w", encoding="utf-8") as fh:
+        json.dump(entries, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+
+
+def _append_added_entry(entry):
+    entries = _load_added_entries()
+    entries.append(entry)
+    _save_added_entries(entries)
+
+
+def _drop_added_entry(entry):
+    """Remove one added entry by natural key (undo after a DB failure)."""
+    key = (entry["year"], entry["park"], entry.get("wave") or "",
+           entry["set"], entry["pin_name"])
+    kept = [e for e in _load_added_entries()
+            if (e["year"], e["park"], e.get("wave") or "",
+                e["set"], e["pin_name"]) != key]
+    _save_added_entries(kept)
+
+
+@app.route("/add-pin", methods=["GET", "POST"])
+@login_required
+def add_pin():
+    """Add a pin the book doesn't have yet — from a photo-search result.
+
+    The pin joins the library (and its set too, when the set is new),
+    and is marked owned by the user who adds it, so a photo search is
+    the whole flow: no trip back to Dad to add pins by hand. The entry
+    is written to data/added_pins.json (merged by seed.py) AND to the
+    live database, so it survives a re-seed.
+    """
+    db = get_db()
+    who = (session.get("username") or "").strip()
+    if not who:
+        u = current_user()
+        who = u["username"] if u is not None else ""
+    who = who.title() if who else "you"
+
+    def show(form, sets):
+        return render_template("add_pin.html", form=form, sets=sets)
+
+    sets = db.execute(
+        "SELECT * FROM sets ORDER BY year DESC, set_name").fetchall()
+    if request.method == "GET":
+        title = request.args.get("title") or ""
+        suggested = _suggest_set(db, title)
+        form = {
+            "pin_name": _clean_pin_name(title),
+            "tier": "common",
+            "set_id": suggested["id"] if suggested else "new",
+            "new_set_name": "",
+            "new_year": _year_from_title(title) or "",
+            "new_park": "WDW",
+            "new_wave": "",
+            "image_url": request.args.get("thumbnail") or "",
+            "title": title,
+            "source": request.args.get("source") or "",
+        }
+        return show(form, sets)
+
+    check_csrf()
+    pin_name = (request.form.get("pin_name") or "").strip()
+    tier = (request.form.get("tier") or "common").strip()
+    if tier not in ("common", "chaser", "super_chaser"):
+        tier = "common"
+    image_url = (request.form.get("image_url") or "").strip()
+    if not image_url.startswith(("http://", "https://")):
+        image_url = None
+    title = (request.form.get("title") or "").strip()
+    source = (request.form.get("source") or "").strip()
+    set_choice = (request.form.get("set_id") or "").strip()
+    form = {
+        "pin_name": pin_name,
+        "tier": tier,
+        "set_id": int(set_choice) if set_choice.isdigit() else "new",
+        "new_set_name": (request.form.get("new_set_name") or "").strip(),
+        "new_year": (request.form.get("new_year") or "").strip(),
+        "new_park": (request.form.get("new_park") or "WDW").strip(),
+        "new_wave": (request.form.get("new_wave") or "").strip(),
+        "image_url": image_url or "",
+        "title": title,
+        "source": source,
+    }
+    if not pin_name:
+        flash("Give the pin a name first.")
+        return show(form, sets)
+    if set_choice == "new":
+        if not form["new_set_name"]:
+            flash("Name the new set, or pick an existing one.")
+            return show(form, sets)
+        try:
+            year = int(form["new_year"])
+        except (TypeError, ValueError):
+            year = 0
+        if not 2000 <= year <= 2026:
+            flash("Pick a year for the new set.")
+            return show(form, sets)
+        park = form["new_park"] or "WDW"
+        wave = form["new_wave"]
+        set_name = form["new_set_name"]
+        s = db.execute(
+            "SELECT * FROM sets WHERE year = ? AND park = ? AND wave = ? "
+            "AND set_name = ?",
+            (year, park, wave, set_name)).fetchone()
+        is_new_set = s is None
+        set_id = s["id"] if s else None
+    else:
+        s = db.execute("SELECT * FROM sets WHERE id = ?",
+                       (form["set_id"],)).fetchone()
+        if s is None:
+            abort(404)
+        year, park, wave, set_name = (s["year"], s["park"], s["wave"],
+                                      s["set_name"])
+        is_new_set = False
+        set_id = s["id"]
+    existing = db.execute("""
+        SELECT p.id, s.id AS set_id FROM pins p
+        JOIN sets s ON s.id = p.set_id
+        WHERE s.year = ? AND s.park = ? AND s.wave = ? AND
+              s.set_name = ? AND p.pin_name = ?""",
+        (year, park, wave, set_name, pin_name)).fetchone()
+    if existing:
+        db.execute(
+            "INSERT OR IGNORE INTO ownership (user_id, pin_id) "
+            "VALUES (?, ?)", (session["user_id"], existing["id"]))
+        db.commit()
+        flash(f"{pin_name} is already in the book — added it to "
+              f"{who}’s collection.")
+        return redirect(url_for("set_page", set_id=existing["set_id"]))
+    notes = "Added from photo search"
+    if title:
+        notes += f": {title}" + (f" ({source})" if source else "")
+    entry = {"year": year, "park": park, "wave": wave, "set": set_name,
+             "pin_name": pin_name, "tier": tier,
+             "pinpics_id": None, "pinpop_id": None,
+             "image_url": image_url, "source_notes": notes[:200]}
+    _append_added_entry(entry)
+    try:
+        if is_new_set:
+            cur = db.execute(
+                "INSERT INTO sets (year, park, wave, set_name) "
+                "VALUES (?, ?, ?, ?)", (year, park, wave, set_name))
+            set_id = cur.lastrowid
+        cur = db.execute(
+            """INSERT INTO pins
+               (set_id, pin_name, tier, pinpics_id, pinpop_id, image_url,
+                source_notes) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (set_id, pin_name, tier, None, None, image_url, entry["source_notes"]))
+        pin_id = cur.lastrowid
+        db.execute(
+            "INSERT OR IGNORE INTO ownership (user_id, pin_id) "
+            "VALUES (?, ?)", (session["user_id"], pin_id))
+        db.commit()
+    except Exception:
+        db.rollback()
+        _drop_added_entry(entry)
+        flash("Couldn't add that pin — try again.")
+        return show(form, sets)
+    if is_new_set:
+        flash(f"Added {pin_name} to {who}’s collection — and the "
+              f"{set_name} set is in the book now.")
+    else:
+        flash(f"Added {pin_name} to {who}’s collection.")
+    return redirect(url_for("set_page", set_id=set_id))
 
 
 @app.route("/battlers")

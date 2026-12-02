@@ -16,6 +16,11 @@ Source data: Hidden Disney chaser/super chaser entries (2022/2024/2025/
 2026). The file contains chasers only — no common pins. Set pages in the
 app therefore list a set's chasers and mark commons as "coming soon";
 this script invents no pins.
+
+Pins added from photo search live in data/added_pins.json (same entry
+shape). This script merges that file in after chasers.json, skipping
+any added entry whose natural key already exists in the curated file,
+so a re-seed never wipes a pin a kid added from a photo.
 """
 import json
 import os
@@ -34,6 +39,22 @@ def main():
         entries = json.load(fh)
     if not isinstance(entries, list):
         raise SystemExit("chasers.json must contain a JSON list of entries")
+    added_path = os.path.join(os.path.dirname(src), "added_pins.json")
+    n_added = 0
+    if os.path.exists(added_path):
+        with open(added_path, encoding="utf-8") as fh:
+            added = json.load(fh)
+        if not isinstance(added, list):
+            raise SystemExit("added_pins.json must contain a JSON list")
+        seen = {(e["year"], e["park"], e.get("wave") or "", e["set"],
+                 e["pin_name"]) for e in entries}
+        for e in added:
+            key = (e["year"], e["park"], e.get("wave") or "", e["set"],
+                   e["pin_name"])
+            if key not in seen:
+                entries.append(e)
+                seen.add(key)
+                n_added += 1
 
     entries.sort(key=lambda e: (e["year"], e["park"], e.get("wave") or "",
                                 e["set"], e["pin_name"]))
@@ -126,7 +147,8 @@ def main():
             dropped += 1
     conn.commit()
     conn.close()
-    print(f"seeded {n_pins} pins in {n_sets} sets from {src}")
+    print(f"seeded {n_pins} pins in {n_sets} sets from {src} "
+          f"(+ {n_added} from added_pins.json)")
     print(f"database: {db_path} (users untouched: {n_users}; "
           f"ownership restored: {restored}, dropped: {dropped})")
 

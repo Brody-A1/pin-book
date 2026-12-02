@@ -90,7 +90,7 @@ button, .card button {
 .card button.owned { background: #2e7d32; }
 form.auth { display: flex; flex-direction: column; gap: 0.75rem; max-width: 420px; }
 form.auth label { display: flex; flex-direction: column; gap: 0.25rem; font-weight: 600; }
-form.auth input {
+form.auth input, form.auth select {
   padding: 0.7rem; font-size: 1rem; border: 1px solid #bbb; border-radius: 8px;
 }
 form.search {

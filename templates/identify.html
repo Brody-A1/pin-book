@@ -103,11 +103,18 @@ and old photos sometimes don't read.</p>
       {% if w.link %}
       <p><a href="{{ w.link }}" target="_blank" rel="noopener">See the catalog page →</a></p>
       {% endif %}
+      <form method="get" action="{{ url_for('add_pin') }}">
+        <input type="hidden" name="title" value="{{ w.title }}">
+        <input type="hidden" name="thumbnail" value="{{ w.thumbnail or '' }}">
+        <input type="hidden" name="source" value="{{ w.source or '' }}">
+        <button type="submit">Add this pin to the book</button>
+      </form>
     </article>
     {% endfor %}
   </div>
-  <p class="note">Found a pin the book doesn't have yet? Tell Dad and he
-  can add it.</p>
+  <p class="note">Found a pin the book doesn't have yet? Tap "Add this pin
+  to the book" on its card — the pin joins your collection and its set
+  joins the library.</p>
   {% endif %}
   {% if not found %}
   <p class="note">Nothing matched that photo. Try again closer up, with

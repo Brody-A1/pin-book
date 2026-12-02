@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Add a Pin to the Book · Pin Book{% endblock %}
+{% block content %}
+<h1>📖 Add this pin to the book</h1>
+{% if form.image_url %}
+<img src="{{ form.image_url }}" alt="{{ form.pin_name }}"
+     style="max-width: 240px; border-radius: 8px;"
+     onerror="this.style.display='none'">
+{% endif %}
+<p class="note">This pin isn't in the book yet. Fix up the name and set
+below — the pin joins your collection and its set joins the library, so
+next time it matches straight from a photo.</p>
+<form method="post" class="auth">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="image_url" value="{{ form.image_url }}">
+  <input type="hidden" name="title" value="{{ form.title }}">
+  <input type="hidden" name="source" value="{{ form.source }}">
+  <label>Pin name
+    <input type="text" name="pin_name" value="{{ form.pin_name }}" required>
+  </label>
+  <label>How rare is it?
+    <select name="tier">
+      <option value="common" {% if form.tier == 'common' %}selected{% endif %}>Common</option>
+      <option value="chaser" {% if form.tier == 'chaser' %}selected{% endif %}>Chaser — rare</option>
+      <option value="super_chaser" {% if form.tier == 'super_chaser' %}selected{% endif %}>Super Chaser — rare</option>
+    </select>
+  </label>
+  <label>Set it belongs to
+    <select name="set_id">
+      {% for s in sets %}
+      <option value="{{ s.id }}" {% if s.id == form.set_id %}selected{% endif %}>{{ s.set_name }} ({{ s.year }})</option>
+      {% endfor %}
+      <option value="new" {% if form.set_id == 'new' %}selected{% endif %}>New set…</option>
+    </select>
+  </label>
+  <p class="note">If the set isn't listed, pick "New set…" and fill this
+  in:</p>
+  <label>New set name
+    <input type="text" name="new_set_name" value="{{ form.new_set_name }}"
+           placeholder="e.g. Colorful Pascal">
+  </label>
+  <label>New set year
+    <input type="number" name="new_year" value="{{ form.new_year }}"
+           min="2000" max="2026">
+  </label>
+  <label>New set park
+    <select name="new_park">
+      <option value="WDW" {% if form.new_park == 'WDW' %}selected{% endif %}>WDW</option>
+      <option value="DLR" {% if form.new_park == 'DLR' %}selected{% endif %}>DLR</option>
+    </select>
+  </label>
+  <label>New set wave
+    <input type="text" name="new_wave" value="{{ form.new_wave }}"
+           placeholder="e.g. Wave A">
+  </label>
+  <button type="submit">Add this pin to the book</button>
+</form>
+{% endblock %}
