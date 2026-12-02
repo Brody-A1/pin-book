@@ -33,8 +33,9 @@ next time it matches straight from a photo.</p>
       <option value="new" {% if form.set_id == 'new' %}selected{% endif %}>New set…</option>
     </select>
   </label>
-  <p class="note">If the set isn't listed, pick "New set…" and fill this
-  in:</p>
+  <p class="note">If the set isn't listed, pick "New set…" — the fields
+  appear below, already filled in from the photo result:</p>
+  <div id="new-set-fields"{% if form.set_id != 'new' %} hidden{% endif %}>
   <label>New set name
     <input type="text" name="new_set_name" value="{{ form.new_set_name }}"
            placeholder="e.g. Colorful Pascal">
@@ -53,6 +54,14 @@ next time it matches straight from a photo.</p>
     <input type="text" name="new_wave" value="{{ form.new_wave }}"
            placeholder="e.g. Wave A">
   </label>
+  </div>
+  <script>
+    var setSel = document.querySelector('select[name="set_id"]');
+    var newSetBox = document.getElementById('new-set-fields');
+    setSel.addEventListener('change', function () {
+      newSetBox.hidden = setSel.value !== 'new';
+    });
+  </script>
   <button type="submit">Add this pin to the book</button>
 </form>
 {% endblock %}

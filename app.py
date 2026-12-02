@@ -722,10 +722,15 @@ def add_pin():
             "pin_name": _clean_pin_name(title),
             "tier": "common",
             "set_id": suggested["id"] if suggested else "new",
-            "new_set_name": "",
-            "new_year": _year_from_title(title) or "",
-            "new_park": "WDW",
-            "new_wave": "",
+            # The new-set fields are hidden unless "New set..." is
+            # picked, but they still come prefilled from the
+            # suggestion (or the title) so a kid never has to type
+            # a set name, year, park or wave from scratch.
+            "new_set_name": suggested["set_name"] if suggested else "",
+            "new_year": (suggested["year"] if suggested else
+                         _year_from_title(title) or ""),
+            "new_park": suggested["park"] if suggested else "WDW",
+            "new_wave": suggested["wave"] if suggested else "",
             "image_url": request.args.get("thumbnail") or "",
             "title": title,
             "source": request.args.get("source") or "",
